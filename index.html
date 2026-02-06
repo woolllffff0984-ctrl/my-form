@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>U+ 신청서 작성기</title>
+    <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/downloadjs/1.4.8/download.min.js"></script>
+    <style>
+        body { font-family: sans-serif; background: #f4f4f4; padding: 20px; display: flex; justify-content: center; }
+        .box { background: white; width: 450px; padding: 30px; border-radius: 20px; border: 3px solid #e6007e; box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+        h2 { color: #e6007e; text-align: center; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; font-size: 16px; }
+        canvas { width: 100%; height: 180px; background: #eee; border-radius: 10px; border: 1px dashed #000; }
+        .btn { width: 100%; padding: 15px; background: #e6007e; color: white; border: none; border-radius: 10px; font-size: 18px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h2>U+ 신청서 쓰기</h2>
+    <input type="text" id="custName" placeholder="이름 (고객명)">
+    <input type="text" id="custPhone" placeholder="연락처">
+    <input type="text" id="custBiz" placeholder="사업자번호">
+    
+    <p style="font-size: 14px; margin-top: 20px;">↓ 아래에 싸인해주세요</p>
+    <canvas id="sig-canvas"></canvas>
+    <button onclick="sig.clear()" style="width:100%; background:#888; color:white; border:none; padding:5px; border-radius:5px; cursor:pointer; margin-bottom:10px;">다시 그리기</button>
+
+    <button class="btn" onclick="makePdf()">PDF 내려받기</button>
+</div>
+
+<script>
+    const canvas = document.querySelector("canvas");
+    const sig = new SignaturePad(canvas);
+
+    // 도화지 크기 맞추기
+    function resize() {
+        const ratio = Math.max(window.devicePixelRatio || 1, 1);
+        canvas.width = canvas.offsetWidth * ratio;
+        canvas.height = canvas.offsetHeight * ratio;
+        canvas.getContext("2d").scale(ratio, ratio);
+        sig.clear();
+    }
+    window.onload = resize;
+
+    async function makePdf() {
+        try {
+            const { PDFDocument } = PDFLib;
+            // 1. 파일 이름이 반드시 document.pdf 여야 합니다!
+            const url = './document.pdf'; 
+            const resp = await fetch(url);
+            if (!resp.ok) throw new Error("파일을 찾지 못했어요! 이름을 document.pdf로 바꿔주세요.");
+            
+            const bytes = await resp.arrayBuffer();
+            const pdfDoc = await PDFDocument.load(bytes);
+            const page = pdfDoc.getPages()[0];
+
+            // 2. 글자 데이터 가져오기
+            const name = document.getElementById('custName').value;
+            const phone = document.getElementById('custPhone').value;
+            const biz = document.getElementById('custBiz').value;
+
+            // 3. 종이에 글자 찍기 (좌표 조정)
+            // *한글 깨짐 방지를 위해 영어/숫자 위주로 먼저 테스트해보세요!
+            page.drawText(name, { x: 130, y: 645, size: 12 });
+            page.drawText(phone, { x: 130, y: 625, size: 12 });
+            page.drawText(biz, { x: 130, y: 605, size: 12 });
+
+            // 4. 싸인 찍기
+            if (!sig.isEmpty()) {
+                const img = await pdfDoc.embedPng(sig.toDataURL());
+                page.drawImage(img, { x: 480, y: 640, width: 60, height: 30 });
+            }
+
+            const saved = await pdfDoc.save();
+            download(saved, "완성신청서.pdf", "application/pdf");
+            alert("성공! 다운로드 폴더를 확인하세요.");
+
+        } catch (e) {
+            alert("에러 발생: " + e.message);
+        }
+    }
+</script>
+</body>
+</html>
